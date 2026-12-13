@@ -373,6 +373,7 @@ function startHost(){
 function startGuest(code){
   code=code.toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==6){banner('A room code has 6 letters and numbers.',true);return}
   if(!window.Peer){banner('Could not load the online library. Check your internet connection.',true);return}
+  if(peer)return;
   me={id:'guest',name:myName()};isHost=false;solo=false;G=null;view=null;
   banner('Connecting to room '+code+'…');
   peer=new Peer({debug:0});
@@ -385,7 +386,18 @@ function startGuest(code){
 }
 function startSolo(){me={id:'host',name:myName()};isHost=true;solo=true;G=newState();G.code='SOLO';publish()}
 
-function leave(){clearTimers();try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}peer=null;conn=null;G=null;view=null;show('home')}
+/* invite links: #CODE joins that room straight away */
+let inviteCode='';
+function joinFromHash(){
+  const h=location.hash.replace('#','').toUpperCase();if(!/^[A-Z0-9]{6}$/.test(h))return;
+  if(peer||G){if(view&&view.code===h)return;leave()}
+  inviteCode=h;$('joinCode').value=h;
+  $('btnCreate').classList.add('ghost');$('btnJoin').classList.remove('ghost');
+  if($('name').value.trim())startGuest(h);
+  else{show('home');$('name').focus();banner('You were invited to room '+h+'. Type your name and press Join.')}
+}
+function leave(){clearTimers();inviteCode='';$('btnCreate').classList.remove('ghost');$('btnJoin').classList.add('ghost');
+  if(location.hash)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}try{conn&&conn.close()}catch(e){}try{peer&&peer.destroy()}catch(e){}peer=null;conn=null;G=null;view=null;show('home')}
 function clearTimers(){clearTimeout(revealTimer);revealTimer=null}
 
 /* host-side game logic */
@@ -509,7 +521,8 @@ setInterval(()=>{if(!view)return;const ms=view.localDeadline-Date.now();
 /* ---------- events ---------- */
 {
   try{$('name').value=localStorage.getItem('cd-name')||''}catch(e){}
-  const h=location.hash.replace('#','');if(/^[A-Za-z0-9]{6}$/.test(h))$('joinCode').value=h.toUpperCase();
+  joinFromHash();window.addEventListener('hashchange',joinFromHash);
+  $('name').addEventListener('keydown',e=>{if(e.key==='Enter'&&inviteCode)startGuest(inviteCode)});
   $('strip').innerHTML=[...AZ].map((c,i)=>`<div>${c}<small>${i}</small></div>`).join('');
   const ring=(r,size,col,rot)=>[...AZ].map((c,i)=>{const a=(i/26)*Math.PI*2-Math.PI/2,x=250+r*Math.cos(a),y=250+r*Math.sin(a);return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" fill="${col}" font-family="IBM Plex Mono" font-weight="600" font-size="${size}" transform="rotate(${(i/26*360).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})">${c}</text>`}).join('');
   $('outerRing').innerHTML=ring(205,26,'#ffffff');$('innerRing').innerHTML=ring(138,22,'#10262a');
